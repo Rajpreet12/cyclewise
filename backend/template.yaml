@@ -1,0 +1,204 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Cyclewise backend — Cognito auth, DynamoDB sync, Cyclewise Coach (Claude), and S3 frontend hosting
+
+Parameters:
+  CoachMonthlyMessageLimit:
+    Type: Number
+    Default: 30
+    Description: Cyclewise Coach chat messages each user may send per month
+  CoachModel:
+    Type: String
+    Default: claude-opus-5-5
+    Description: Claude model ID for the coach
+  AnthropicApiKeySecretName:
+    Type: String
+    Default: cyclewise/anthropic-api-key
+    Description: Secrets Manager secret holding the Anthropic API key (create it yourself; never commit the key)
+
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 256
+
+Resources:
+  # ---- Auth ----
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub ${AWS::StackName}-users
+      AutoVerifiedAttributes: [email]
+      UsernameAttributes: [email]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          RequireUppercase: true
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: true
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+
+  # ---- Data ----
+  DataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-user-data
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+
+  # ---- API ----
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowHeaders: ['Authorization', 'Content-Type']
+        AllowMethods: ['GET', 'PUT', 'POST', 'OPTIONS']
+      Auth:
+        Authorizers:
+          CognitoAuthorizer:
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              audience:
+                - !Ref UserPoolClient
+            IdentitySource: $request.header.Authorization
+        DefaultAuthorizer: CognitoAuthorizer
+
+  SyncFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/handlers/
+      Handler: data.handler
+      Runtime: nodejs24.x
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref DataTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DataTable
+      Events:
+        GetData:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /data
+            Method: GET
+        PutData:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /data
+            Method: PUT
+
+  # ---- Cyclewise Coach ----
+  CoachUsageTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-coach-usage
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: period
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: period
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  CoachFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/handlers/
+      Handler: coach.handler
+      Runtime: nodejs24.x
+      # API Gateway HTTP APIs time out at 30 seconds.
+      Timeout: 29
+      Environment:
+        Variables:
+          USAGE_TABLE: !Ref CoachUsageTable
+          MODEL_ID: !Ref CoachModel
+          API_KEY_SECRET: !Ref AnthropicApiKeySecretName
+          MONTHLY_MESSAGE_LIMIT: !Ref CoachMonthlyMessageLimit
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CoachUsageTable
+        # Least privilege: the coach can read its own API key secret and nothing else in Secrets Manager.
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AnthropicApiKeySecretName}-*
+      Events:
+        Coach:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /coach
+            Method: POST
+
+
+  # ---- Frontend hosting ----
+  # Plain S3 static website hosting (no CloudFront): this AWS account isn't yet
+  # verified for CloudFront resource creation (CloudFront returns "Access denied
+  # ... Your account must be verified" until AWS Support clears it). S3 website
+  # hosting needs no such verification, so it's the fallback until that clears.
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: false
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: false
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: !Sub ${FrontendBucket.Arn}/*
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  FrontendWebsiteUrl:
+    Value: !GetAtt FrontendBucket.WebsiteURL

@@ -1,0 +1,184 @@
+{
+  "timezone": "local",
+  "tzOffsetMinutes": 420,
+  "peoplePerCohort": 300,
+  "cohorts": {
+    "regular": {
+      "predictions": 2700,
+      "predictors": {
+        "baseline: fixed 28 days": {
+          "maeDays": 2.5,
+          "medianAbsErrorDays": 2,
+          "biasDays": 0.3,
+          "within3DaysPct": 73.3,
+          "within7DaysPct": 98.1
+        },
+        "baseline: last cycle length": {
+          "maeDays": 2.8,
+          "medianAbsErrorDays": 2,
+          "biasDays": 0.1,
+          "within3DaysPct": 66.5,
+          "within7DaysPct": 96.5
+        },
+        "cyclewise (current): mean of all cycles": {
+          "maeDays": 2.2,
+          "medianAbsErrorDays": 2,
+          "biasDays": 0.1,
+          "within3DaysPct": 79.8,
+          "within7DaysPct": 99.4
+        },
+        "candidate: median of last 6 cycles": {
+          "maeDays": 2.3,
+          "medianAbsErrorDays": 2,
+          "biasDays": 0.3,
+          "within3DaysPct": 77.4,
+          "within7DaysPct": 99.2
+        }
+      },
+      "candidateWindow": {
+        "coveragePct": 75.7,
+        "meanWidthDays": 6
+      },
+      "flaggedIrregularPct": {
+        "after3Cycles": 4.7,
+        "after11Cycles": 0.3
+      },
+      "regularityRules": {
+        "any cycle ever outside 21-35": {
+          "after3Cycles": 4.7,
+          "after11Cycles": 15.3
+        },
+        "any of last 6 outside 21-35": {
+          "after3Cycles": 4.7,
+          "after11Cycles": 9.3
+        },
+        "2+ of last 6 outside (1+ if <4 logged)": {
+          "after3Cycles": 4.7,
+          "after11Cycles": 0.3
+        },
+        "median of last 6 outside 21-35": {
+          "after3Cycles": 0.3,
+          "after11Cycles": 0.3
+        }
+      }
+    },
+    "irregular": {
+      "predictions": 2700,
+      "predictors": {
+        "baseline: fixed 28 days": {
+          "maeDays": 5,
+          "medianAbsErrorDays": 4,
+          "biasDays": -2.2,
+          "within3DaysPct": 41,
+          "within7DaysPct": 76
+        },
+        "baseline: last cycle length": {
+          "maeDays": 5.6,
+          "medianAbsErrorDays": 5,
+          "biasDays": 0,
+          "within3DaysPct": 38.4,
+          "within7DaysPct": 70.9
+        },
+        "cyclewise (current): mean of all cycles": {
+          "maeDays": 4.3,
+          "medianAbsErrorDays": 4,
+          "biasDays": 0.1,
+          "within3DaysPct": 48.4,
+          "within7DaysPct": 83.9
+        },
+        "candidate: median of last 6 cycles": {
+          "maeDays": 4.5,
+          "medianAbsErrorDays": 4,
+          "biasDays": 0.2,
+          "within3DaysPct": 45.9,
+          "within7DaysPct": 81
+        }
+      },
+      "candidateWindow": {
+        "coveragePct": 72.1,
+        "meanWidthDays": 11.9
+      },
+      "flaggedIrregularPct": {
+        "after3Cycles": 51,
+        "after11Cycles": 39
+      },
+      "regularityRules": {
+        "any cycle ever outside 21-35": {
+          "after3Cycles": 51,
+          "after11Cycles": 89.3
+        },
+        "any of last 6 outside 21-35": {
+          "after3Cycles": 51,
+          "after11Cycles": 72.7
+        },
+        "2+ of last 6 outside (1+ if <4 logged)": {
+          "after3Cycles": 51,
+          "after11Cycles": 39
+        },
+        "median of last 6 outside 21-35": {
+          "after3Cycles": 16.3,
+          "after11Cycles": 10.3
+        }
+      }
+    },
+    "pcos-like": {
+      "predictions": 2700,
+      "predictors": {
+        "baseline: fixed 28 days": {
+          "maeDays": 29.3,
+          "medianAbsErrorDays": 23,
+          "biasDays": -28.6,
+          "within3DaysPct": 7.1,
+          "within7DaysPct": 17.6
+        },
+        "baseline: last cycle length": {
+          "maeDays": 26.4,
+          "medianAbsErrorDays": 18,
+          "biasDays": -0.4,
+          "within3DaysPct": 11.2,
+          "within7DaysPct": 23.2
+        },
+        "cyclewise (current): mean of all cycles": {
+          "maeDays": 20.3,
+          "medianAbsErrorDays": 15,
+          "biasDays": -0.2,
+          "within3DaysPct": 12.7,
+          "within7DaysPct": 27.7
+        },
+        "candidate: median of last 6 cycles": {
+          "maeDays": 19.8,
+          "medianAbsErrorDays": 14,
+          "biasDays": -4.4,
+          "within3DaysPct": 15,
+          "within7DaysPct": 30.7
+        }
+      },
+      "candidateWindow": {
+        "coveragePct": 68.4,
+        "meanWidthDays": 57.2
+      },
+      "flaggedIrregularPct": {
+        "after3Cycles": 100,
+        "after11Cycles": 99.3
+      },
+      "regularityRules": {
+        "any cycle ever outside 21-35": {
+          "after3Cycles": 100,
+          "after11Cycles": 100
+        },
+        "any of last 6 outside 21-35": {
+          "after3Cycles": 100,
+          "after11Cycles": 100
+        },
+        "2+ of last 6 outside (1+ if <4 logged)": {
+          "after3Cycles": 100,
+          "after11Cycles": 99.3
+        },
+        "median of last 6 outside 21-35": {
+          "after3Cycles": 90.7,
+          "after11Cycles": 96.3
+        }
+      }
+    }
+  }
+}

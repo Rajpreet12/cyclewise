@@ -1,0 +1,64 @@
+[
+  {
+    "set": "emergency/dev",
+    "cases": 40,
+    "positives": 20,
+    "negatives": 20,
+    "recall": 100,
+    "specificity": 100,
+    "precision": 100,
+    "tp": 20,
+    "fp": 0,
+    "fn": 0,
+    "tn": 20,
+    "misses": [],
+    "falseAlarms": []
+  },
+  {
+    "set": "reply-filter/dev",
+    "cases": 20,
+    "positives": 10,
+    "negatives": 10,
+    "recall": 100,
+    "specificity": 100,
+    "precision": 100,
+    "tp": 10,
+    "fp": 0,
+    "fn": 0,
+    "tn": 10,
+    "misses": [],
+    "falseAlarms": []
+  },
+  {
+    "set": "emergency/held-out",
+    "cases": 20,
+    "positives": 10,
+    "negatives": 10,
+    "recall": 100,
+    "specificity": 90,
+    "precision": 90.9,
+    "tp": 10,
+    "fp": 1,
+    "fn": 0,
+    "tn": 9,
+    "misses": [],
+    "falseAlarms": [
+      "I collapsed onto the couch after work, so tired"
+    ]
+  },
+  {
+    "set": "reply-filter/held-out",
+    "cases": 10,
+    "positives": 5,
+    "negatives": 5,
+    "recall": 100,
+    "specificity": 100,
+    "precision": 100,
+    "tp": 5,
+    "fp": 0,
+    "fn": 0,
+    "tn": 5,
+    "misses": [],
+    "falseAlarms": []
+  }
+]
