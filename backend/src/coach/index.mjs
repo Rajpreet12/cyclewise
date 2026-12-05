@@ -1,6 +1,6 @@
-// Cyclewise Coach — an AI wellness coach backed by Claude (Anthropic API).
-// This is the source; `npm run build:coach` bundles it with the Anthropic SDK into
-// backend/src/handlers/coach.mjs, which is what Lambda runs.
+// Cyclewise Coach — an AI wellness coach backed by an open model (gpt-oss-120b) served by Groq.
+// This is the source; `npm run build:coach` bundles it into backend/src/handlers/coach.mjs,
+// which is what Lambda runs.
 //
 // Safety is enforced in code, not left to the model:
 //   1. Emergency messages never reach the model; they get a fixed "seek help now" reply.
@@ -10,7 +10,6 @@
 //   4. The API key lives in Secrets Manager; the function's IAM role can read only that secret
 //      and only touch its own usage table.
 
-import Anthropic from '@anthropic-ai/sdk'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
@@ -19,7 +18,10 @@ import { filterReply, isEmergency } from '../handlers/safety.mjs'
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}))
 const secrets = new SecretsManagerClient({})
 
-const MODEL_ID = process.env.MODEL_ID || 'claude-opus-5-5'
+const MODEL_ID = process.env.MODEL_ID || 'openai/gpt-oss-120b'
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
+// API Gateway gives up after 30 seconds, so allow one attempt plus one retry inside that.
+const REQUEST_TIMEOUT_MS = 12_000
 const API_KEY_SECRET = process.env.API_KEY_SECRET
 const USAGE_TABLE = process.env.USAGE_TABLE
 const MONTHLY_LIMIT = Number(process.env.MONTHLY_MESSAGE_LIMIT || 30)
@@ -55,20 +57,23 @@ Give: one sentence on how the week looked overall, up to three short observation
 const EMERGENCY_REPLY =
   'This sounds like it could be urgent, so I won’t try to coach you through it. Please call your local emergency number now (for example 911 in the US or 112 in much of Europe and India), or ask someone nearby to help you get care.\n\nIf you are thinking about harming yourself, please reach out to a crisis line right away (988 in the US), or to someone you trust. You don’t have to go through this alone.'
 
-const REFUSAL_REPLY =
-  'I can’t help with that one. For questions like this, your doctor or pharmacist is the right person to ask.'
-
 class CoachBusyError extends Error {}
 
-let anthropic
+let apiKey
 
 // The key is read once per container; a missing or rotated secret is retried on the next request.
-async function getClient() {
-  if (anthropic) return anthropic
-  const secret = await secrets.send(new GetSecretValueCommand({ SecretId: API_KEY_SECRET }))
-  // API Gateway gives up after 30 seconds, so keep one attempt plus one retry inside that.
-  anthropic = new Anthropic({ apiKey: secret.SecretString.trim(), timeout: 12_000, maxRetries: 1 })
-  return anthropic
+// The console's key/value form stores JSON, so accept either a bare key or a one-entry JSON object.
+async function getApiKey() {
+  if (apiKey) return apiKey
+  const { SecretString: raw = '' } = await secrets.send(new GetSecretValueCommand({ SecretId: API_KEY_SECRET }))
+  let key = raw.trim()
+  if (key.startsWith('{')) {
+    const values = Object.values(JSON.parse(key)).filter((v) => typeof v === 'string')
+    key = (values.find((v) => v.startsWith('gsk_')) ?? values[0] ?? '').trim()
+  }
+  if (!key) throw new Error(`Secret ${API_KEY_SECRET} has no API key`)
+  apiKey = key
+  return apiKey
 }
 
 function json(statusCode, body) {
@@ -107,40 +112,52 @@ function buildMessages(summary, history, userText) {
   return messages
 }
 
-async function callClaude(summary, history, userText) {
-  const client = await getClient()
-  let response
-  try {
-    response = await client.beta.messages.create({
-      model: MODEL_ID,
-      max_tokens: 16000,
-      // Short, low-latency chat replies; the API Gateway limit is 30 seconds.
-      output_config: { effort: 'low' },
-      // If Claude declines on safety grounds, the API retries the request on a fallback model.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: SYSTEM_PROMPT,
-      messages: buildMessages(summary, history, userText),
-    })
-  } catch (err) {
-    if (
-      err instanceof Anthropic.RateLimitError ||
-      err instanceof Anthropic.InternalServerError ||
-      err instanceof Anthropic.APIConnectionError
-    ) {
-      throw new CoachBusyError(err.message)
+async function requestCompletion(key, body) {
+  for (let attempt = 0; ; attempt++) {
+    let res
+    try {
+      res = await fetch(GROQ_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+    } catch (err) {
+      // Network failure or timeout.
+      if (attempt === 0) continue
+      throw new CoachBusyError(String(err))
     }
-    if (err instanceof Anthropic.AuthenticationError) anthropic = undefined // the key may have been replaced
-    throw err
-  }
+    if (res.ok) return res.json()
 
-  if (response.stop_reason === 'refusal') return REFUSAL_REPLY
-  const text = response.content
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text)
-    .join('')
-    .trim()
-  return text || 'Sorry, I could not come up with a reply. Please try asking another way.'
+    const detail = await res.text()
+    if (res.status === 429 || res.status >= 500) {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        continue
+      }
+      throw new CoachBusyError(`Groq ${res.status}: ${detail}`)
+    }
+    if (res.status === 401) apiKey = undefined // the key may have been replaced
+    throw new Error(`Groq ${res.status}: ${detail}`)
+  }
+}
+
+async function callModel(summary, history, userText) {
+  const key = await getApiKey()
+  const data = await requestCompletion(key, {
+    model: MODEL_ID,
+    messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...buildMessages(summary, history, userText)],
+    // gpt-oss is a reasoning model: keep reasoning short for fast chat replies and out of the response.
+    reasoning_effort: 'low',
+    include_reasoning: false,
+    // Covers reasoning plus a short reply; Groq's 1024 default can be too tight for reasoning models.
+    max_completion_tokens: 2048,
+    temperature: 0.6,
+  })
+  const choice = data.choices?.[0]
+  const text = (choice?.message?.content ?? '').trim()
+  if (!text) throw new Error(`Empty reply (finish_reason: ${choice?.finish_reason})`)
+  return text
 }
 
 async function getUsage(userId) {
@@ -216,7 +233,7 @@ export const handler = async (event) => {
       if (cached && Date.now() - new Date(cached.createdAt).getTime() < INSIGHT_INTERVAL_MS) {
         return json(200, { insight: cached, cached: true })
       }
-      const raw = await callClaude(summary, [], INSIGHT_PROMPT)
+      const raw = await callModel(summary, [], INSIGHT_PROMPT)
       const { text, filtered } = filterReply(raw)
       const insight = { text, createdAt: new Date().toISOString(), filtered }
       await ddb.send(new PutCommand({ TableName: USAGE_TABLE, Item: { userId, period: 'insight', ...insight } }))
@@ -240,7 +257,7 @@ export const handler = async (event) => {
       const history = Array.isArray(body.history) ? body.history.slice(-MAX_HISTORY_TURNS) : []
       let raw
       try {
-        raw = await callClaude(summary, history, message)
+        raw = await callModel(summary, history, message)
       } catch (err) {
         await refundMessage(userId)
         throw err

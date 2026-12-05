@@ -2,7 +2,7 @@
 
 Cyclewise makes two kinds of claims that can hurt someone if they're wrong: that its AI coach handles emergencies and medication questions safely, and that it can predict a user's next period. We tested both, recorded a baseline before changing anything, fixed what failed, and measured again.
 
-These tests were first run on Pulse, the app Cyclewise was built from, during this hackathon. The safety tests cover the code layer that runs before and after the model, so they don't depend on which model the coach uses. The coach itself moved from Amazon Nova Lite (in Pulse) to Claude Opus 5.5 in Cyclewise.
+These tests were first run on Pulse, the app Cyclewise was built from, during this hackathon. The safety tests cover the code layer that runs before and after the model, so they don't depend on which model the coach uses. The coach itself moved from Amazon Nova Lite (in Pulse) to gpt-oss-120b on Groq in Cyclewise.
 
 Reproduce all results with `npm run validate`. Raw outputs are in `validation/results/`.
 

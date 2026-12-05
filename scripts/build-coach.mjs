@@ -1,4 +1,4 @@
-// Bundles the coach and the Anthropic SDK into one file for Lambda.
+// Bundles the coach and its local imports into one file for Lambda.
 // SAM's own npm build step is not used, so the function zip needs no package.json.
 import { build } from 'esbuild'
 

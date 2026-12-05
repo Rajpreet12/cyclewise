@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Cyclewise backend — Cognito auth, DynamoDB sync, Cyclewise Coach (Claude), and S3 frontend hosting
+Description: Cyclewise backend — Cognito auth, DynamoDB sync, Cyclewise Coach (gpt-oss-120b on Groq), and S3 frontend hosting
 
 Parameters:
   CoachMonthlyMessageLimit:
@@ -9,12 +9,12 @@ Parameters:
     Description: Cyclewise Coach chat messages each user may send per month
   CoachModel:
     Type: String
-    Default: claude-opus-5-5
-    Description: Claude model ID for the coach
-  AnthropicApiKeySecretName:
+    Default: openai/gpt-oss-120b
+    Description: Groq model ID for the coach
+  GroqApiKeySecretName:
     Type: String
-    Default: cyclewise/anthropic-api-key
-    Description: Secrets Manager secret holding the Anthropic API key (create it yourself; never commit the key)
+    Default: GroqApikey
+    Description: Secrets Manager secret holding the Groq API key (create it yourself; never commit the key)
 
 Globals:
   Function:
@@ -140,7 +140,7 @@ Resources:
         Variables:
           USAGE_TABLE: !Ref CoachUsageTable
           MODEL_ID: !Ref CoachModel
-          API_KEY_SECRET: !Ref AnthropicApiKeySecretName
+          API_KEY_SECRET: !Ref GroqApiKeySecretName
           MONTHLY_MESSAGE_LIMIT: !Ref CoachMonthlyMessageLimit
       Policies:
         - DynamoDBCrudPolicy:
@@ -149,7 +149,7 @@ Resources:
         - Statement:
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
-              Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AnthropicApiKeySecretName}-*
+              Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${GroqApiKeySecretName}-*
       Events:
         Coach:
           Type: HttpApi

@@ -2,14 +2,14 @@
 
 Cycle and PCOS tracking that's honest about what it can predict.
 
-People with PCOS often have long, unpredictable cycles, and most period apps still show a single confident "next period" date. Cyclewise tracks cycles, symptoms, daily habits and health readings in one place. When cycles are irregular it shows a range instead of a date it can't stand behind. It also includes an AI coach, built on Claude, that answers questions about your own logs, with safety checks enforced in code.
+People with PCOS often have long, unpredictable cycles, and most period apps still show a single confident "next period" date. Cyclewise tracks cycles, symptoms, daily habits and health readings in one place. When cycles are irregular it shows a range instead of a date it can't stand behind. It also includes an AI coach that answers questions about your own logs, with safety checks enforced in code.
 
 ## Where this came from
 
 Cyclewise was built for a women's health hackathon (Dec 4–6, 2026), starting from the code of [Pulse](https://github.com/Rajpreet12/pulse-wellness-tracker), a general wellness tracker I built in August 2026. The tracker, cloud sync and AWS backend come from Pulse. Built for this hackathon:
 
 - **PCOS focus:** cycle and PCOS tracking moved to the center of the app, with irregular-cycle demo data and a date-range prediction for irregular cycles.
-- **Cyclewise Coach on Claude:** an AI wellness coach (Claude Opus 5.5 through the Anthropic API) with emergency detection and medication-advice filtering enforced in code.
+- **Cyclewise Coach:** an AI wellness coach (the open model gpt-oss-120b, served by Groq) with emergency detection and medication-advice filtering enforced in code.
 - **Validation:** a reproducible test suite and report, [VALIDATION.md](VALIDATION.md), with baselines, before-and-after results and failure analysis.
 
 ## Features
@@ -34,14 +34,14 @@ Cyclewise was built for a women's health hackathon (Dec 4–6, 2026), starting f
 - **Privacy:**
   - Local-only mode keeps everything in your browser.
   - Signed-in data is stored in DynamoDB, scoped per user by Cognito.
-  - The coach sends a summary of your last 30 days of logs (medication names, not doses) to Claude to answer you. Coach chat history stays on your device.
+  - The coach sends a summary of your last 30 days of logs (medication names, not doses) to Groq to answer you. Coach chat history stays on your device.
 - **Cost limits:** each user has a monthly cap on coach messages (default 30), counted atomically in DynamoDB.
 
 ## Tech stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Recharts.
 - **Backend (AWS):** Cognito, API Gateway (HTTP API), Lambda, DynamoDB, Secrets Manager and S3, defined as code with AWS SAM (`backend/template.yaml`).
-- **AI:** Claude Opus 5.5 through the Anthropic API.
+- **AI:** gpt-oss-120b through the Groq API.
 
 
 ## Getting started
@@ -55,8 +55,8 @@ This works fully local-only with no setup. Cloud sync and the coach turn on when
 
 ## Deploying the backend
 
-1. Store your Anthropic API key in AWS Secrets Manager as a secret named `cyclewise/anthropic-api-key`. Use the AWS console, so the key doesn't end up in your shell history.
-2. Bundle the coach with the Anthropic SDK, then deploy:
+1. Store your Groq API key in AWS Secrets Manager (us-east-1) as a secret named `GroqApikey`. Use the AWS console, so the key doesn't end up in your shell history.
+2. Bundle the coach, then deploy:
 
    ```bash
    npm run build:coach
@@ -70,8 +70,10 @@ This works fully local-only with no setup. Cloud sync and the coach turn on when
 Optional parameters (`sam deploy --parameter-overrides ...`):
 
 - `CoachMonthlyMessageLimit` (default `30`)
-- `CoachModel` (default `claude-opus-5-5`)
-- `AnthropicApiKeySecretName` (default `cyclewise/anthropic-api-key`)
+- `CoachModel` (default `openai/gpt-oss-120b`)
+- `GroqApiKeySecretName` (default `GroqApikey`)
+
+An existing stack keeps its previous parameter values on redeploy, so pass a parameter explicitly to change it.
 
 ## Validation
 
